@@ -958,7 +958,34 @@ final class Verificateur {
         p.vue.evaluateJavaScript(js) { _, _ in }
         attendre(15, { FileManager.default.fileExists(atPath: cible.path) }) { ok in
             self.note("telechargement : range-dans-Factures=\(ok)")
-            self.classementEnLigne()
+            self.redirection()
+        }
+    }
+
+    /// La redirection, comme les pièces de l'espace (adresse signée de Supabase) : GitHub tient lieu
+    /// d'espace et redirige vers un autre de ses sites qui donne le fichier ou la page.
+    func redirection() {
+        let poste = Poste.partage
+        // Avec une clé, la preuve partirait vers GitHub : l'essai n'a lieu que sans clé.
+        guard let p = app.epingle, poste.cle.isEmpty else { note("redirection : sautée (une clé est enregistrée)"); classementEnLigne(); return }
+        let depot = "https://github.com/octocat/Hello-World"
+        let vrai = poste.espace
+        poste.espace = "https://github.com"
+        let fichier = dossier.appendingPathComponent("telechargements/Autres/Hello-World-master.zip")
+        let avant = app.onglets.count
+        p.vue.load(URLRequest(url: URL(string: depot + "/archive/refs/heads/master.zip")!))
+        attendre(30, { FileManager.default.fileExists(atPath: fichier.path) }) { ok in
+            self.note("redirection depuis l'espace, fichier : range-comme-piece=\(ok) onglets=\(self.app.onglets.count) (avant \(avant))")
+            p.vue.load(URLRequest(url: URL(string: depot + "/raw/master/README")!))
+            self.attendre(25, { self.app.onglets.count > avant && (self.app.onglets.last.map { self.charge($0) } ?? false) }) { ok2 in
+                let n = ok2 ? self.app.onglets.last : nil
+                self.note("redirection depuis l'espace, page d'un autre site : nouvel-onglet=\(ok2) adresse=\(self.adr(n)) cabinet-reste-sur=\(self.adr(p))")
+                self.capturer("3b-redirection") {
+                    n?.window?.close()
+                    poste.espace = vrai
+                    self.classementEnLigne()
+                }
+            }
         }
     }
 
