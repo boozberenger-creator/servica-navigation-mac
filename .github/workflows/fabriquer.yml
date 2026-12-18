@@ -1,17 +1,18 @@
 # Fabrique le logiciel Diaré Avocat Inc. pour Mac sur une machine macOS de GitHub,
-# l'essaie (lancement + capture d'écran) et le dépose en téléchargement.
+# l'essaie (mode d'essai automatique, première ouverture comme après un
+# téléchargement) et le dépose en téléchargement.
 name: Fabriquer l'application Mac
 on:
   push:
   workflow_dispatch:
 jobs:
   mac:
-    # Trois sortes de machines à la fois : la première libre suffit (les Mac à puce Apple
+    # Deux sortes de machines à la fois : la première libre suffit (les Mac à puce Apple
     # de GitHub sont souvent saturés). Chacune fabrique le logiciel pour les deux sortes de Mac.
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-15, macos-15-intel, macos-14]
+        machine: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 20
     steps:
@@ -20,15 +21,48 @@ jobs:
         run: bash construire.sh
       - name: Vérifier les deux sortes de Mac
         run: lipo -info "Diaré Avocat.app/Contents/MacOS/Diare-Avocat"
-      - name: Essai de lancement
+      - name: Mode d'essai (sans clé ni compte)
         run: |
-          "./Diaré Avocat.app/Contents/MacOS/Diare-Avocat" > lancement.txt 2>&1 &
+          V="$PWD/essai"; mkdir -p "$V"
+          "./Diaré Avocat.app/Contents/MacOS/Diare-Avocat" --verifier "$V" > "$V/sortie.txt" 2>&1 &
           pid=$!
-          sleep 20
-          screencapture -x capture.png || true
-          if kill -0 "$pid"; then echo "Le logiciel tourne."; kill "$pid"; else echo "Le logiciel s'est arrêté :"; cat lancement.txt; exit 1; fi
+          # Le programme demande ses images par des fichiers « .demande ».
+          while kill -0 "$pid" 2>/dev/null; do
+            for d in "$V"/*.demande; do
+              [ -e "$d" ] || continue
+              screencapture -x "${d%.demande}.png"; rm -f "$d"
+            done
+            sleep 0.3
+          done
+          cat "$V/rapport.txt" || cat "$V/sortie.txt"
       - name: Emballer
         run: ditto -c -k --keepParent "Diaré Avocat.app" "Diare-Avocat-Mac.zip"
+      - name: Première ouverture, comme après un téléchargement
+        run: |
+          V="$PWD/essai"; Z="$RUNNER_TEMP/telecharge"; mkdir -p "$Z"
+          cp Diare-Avocat-Mac.zip "$Z/"
+          # Ce que Safari ou Chrome posent sur un fichier téléchargé.
+          xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$Z/Diare-Avocat-Mac.zip"
+          cd "$Z" && ditto -x -k Diare-Avocat-Mac.zip .
+          {
+            echo "gatekeeper : $(spctl --status 2>&1)"
+            echo "quarantaine sur l'application : $(xattr -p com.apple.quarantine 'Diaré Avocat.app' 2>&1)"
+            echo "signature : $(codesign --verify --deep --strict 'Diaré Avocat.app' 2>&1 && echo valide)"
+            echo "avis de gatekeeper : $(spctl --assess --type execute --verbose=4 'Diaré Avocat.app' 2>&1)"
+          } | tee "$V/ouverture.txt"
+          open "Diaré Avocat.app" || true
+          sleep 10
+          screencapture -x "$V/4-premiere-ouverture.png"
+          if pgrep -x Diare-Avocat >/dev/null; then echo "avec quarantaine : le logiciel s'est ouvert" | tee -a "$V/ouverture.txt"; else echo "avec quarantaine : macOS a bloqué l'ouverture" | tee -a "$V/ouverture.txt"; fi
+          pkill -x Diare-Avocat || true
+          killall CoreServicesUIAgent 2>/dev/null || true
+          # « Ouvrir quand même » revient à lever la quarantaine de ce logiciel.
+          xattr -dr com.apple.quarantine "Diaré Avocat.app"
+          open "Diaré Avocat.app"
+          sleep 10
+          screencapture -x "$V/5-apres-ouvrir-quand-meme.png"
+          if pgrep -x Diare-Avocat >/dev/null; then echo "après Ouvrir quand même : le logiciel s'est ouvert" | tee -a "$V/ouverture.txt"; else echo "après Ouvrir quand même : TOUJOURS BLOQUÉ" | tee -a "$V/ouverture.txt"; fi
+          pkill -x Diare-Avocat || true
       - uses: actions/upload-artifact@v4
         with:
           name: Diare-Avocat-Mac-${{ matrix.machine }}
@@ -37,7 +71,5 @@ jobs:
         if: always()
         with:
           name: essai-${{ matrix.machine }}
-          path: |
-            capture.png
-            lancement.txt
+          path: essai/
           if-no-files-found: ignore

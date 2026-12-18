@@ -787,6 +787,195 @@ final class Onglet: NSWindowController, NSWindowDelegate, WKNavigationDelegate, 
 }
 
 // ===========================================================================
+//  LE MODE D'ESSAI : Diare-Avocat --verifier <dossier>
+//  Rejoue les gestes du logiciel sans clé ni compte, et écrit rapport.txt.
+//  Les images d'écran sont prises par le script qui l'a lancé : le programme
+//  dépose un fichier « nom.demande » et attend « nom.png ».
+// ===========================================================================
+enum Verif {
+    static let dossier: URL? = {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--verifier"), i + 1 < a.count else { return nil }
+        return URL(fileURLWithPath: a[i + 1], isDirectory: true)
+    }()
+}
+
+final class Verificateur {
+    unowned let app: Application
+    let dossier: URL
+    var lignes: [String] = []
+
+    init(app: Application, dossier: URL) {
+        self.app = app
+        self.dossier = dossier
+    }
+
+    func note(_ s: String) {
+        lignes.append(s)
+        try? (lignes.joined(separator: "\n") + "\n").write(to: dossier.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// Attend qu'une condition soit vraie, au plus `delai` secondes, puis continue.
+    func attendre(_ delai: TimeInterval, _ condition: @escaping () -> Bool, puis: @escaping (Bool) -> Void) {
+        let fin = Date().addingTimeInterval(delai)
+        func tour() {
+            if condition() { puis(true); return }
+            if Date() > fin { puis(false); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { tour() }
+        }
+        tour()
+    }
+
+    func capturer(_ nom: String, puis: @escaping () -> Void) {
+        let fm = FileManager.default
+        let demande = dossier.appendingPathComponent(nom + ".demande")
+        let image = dossier.appendingPathComponent(nom + ".png")
+        fm.createFile(atPath: demande.path, contents: nil)
+        attendre(8, { fm.fileExists(atPath: image.path) && !fm.fileExists(atPath: demande.path) }) { _ in puis() }
+    }
+
+    func charge(_ o: Onglet) -> Bool { !o.vue.isLoading && o.vue.url != nil }
+    func adr(_ o: Onglet?) -> String { o?.vue.url?.absoluteString ?? "-" }
+
+    func demarrer() {
+        try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
+        // Garde-fou : quoi qu'il arrive, le programme s'arrête.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 150) { self.note("fin : délai dépassé"); exit(1) }
+        note("systeme : macOS " + ProcessInfo.processInfo.operatingSystemVersionString)
+        regles()
+        empreintes()
+        espace()
+    }
+
+    func regles() {
+        let cab = URL(string: Reglages.espaceParDefaut)?.host ?? ""
+        var fautes: [String] = []
+        func v(_ ok: Bool, _ cas: String) { if !ok { fautes.append(cas) } }
+        v(!Garde.ressembleSansEtre("diare-avocat.vercel.app", cab), "l'espace lui-même")
+        v(Garde.ressembleSansEtre("diareavocat.com", cab), "diareavocat.com")
+        v(Garde.ressembleSansEtre("diare-avocat-connexion.net", cab), "diare-avocat-connexion.net")
+        v(Garde.ressembleSansEtre("servica-connexion.com", cab), "servica-connexion.com")
+        v(!Garde.ressembleSansEtre("servica.vercel.app", cab), "servica.vercel.app")
+        v(!Garde.ressembleSansEtre("www.google.com", cab), "www.google.com")
+        v(!Garde.ressembleSansEtre("rendezvous.lareference.ca", "espace.lareference.ca"), "sous-domaine du cabinet")
+        v(Garde.ressembleSansEtre("la-reference.ca", "espace.lareference.ca"), "la-reference.ca")
+        v(Garde.domaine("espace.moncabinet.qc.ca") == "moncabinet.qc.ca", "domaine .qc.ca")
+        v(Classement.repli("FAC-2026-0001.pdf") == "Factures", "repli facture")
+        v(Classement.repli("REC-2026-0002.pdf") == "Recus", "repli reçu")
+        v(Classement.repli("entretien-2026-05.pdf") == "Entretien", "repli entretien")
+        v(Classement.repli("etat-des-comptes-mai.pdf") == "Etats des comptes", "repli état des comptes")
+        v(Classement.repli("DEM-2026-0001.pdf") == "Contrats", "repli contrat")
+        v(Classement.repli("photo.jpg") == "Autres", "repli autres")
+        v(Classement.nomSur("a/b:c*?.") == "a-b-c--", "nom sûr")
+        let long = Classement.nomSur(String(repeating: "x", count: 120) + ".pdf")
+        v(long.count == 90 && long.hasSuffix("x.pdf"), "nom long, extension gardée")
+        v(Onglet.versAdresse("diare-avocat.vercel.app")?.absoluteString == "https://diare-avocat.vercel.app", "adresse sans https")
+        v(Onglet.versAdresse("code civil art 1457")?.host == "www.google.com", "recherche Google")
+        note("regles : " + (fautes.isEmpty ? "toutes justes" : "FAUSSES : " + fautes.joined(separator: ", ")))
+    }
+
+    /// Les valeurs attendues sont celles du serveur (node, createHmac), comme verifier-empreinte.mjs.
+    func empreintes() {
+        let cas = [
+            ("cle-de-test-0123456789abcdef", "5966780.k3j9x0q2m8z1a7b4c6", "k-hTMqOWhxl2fB0J1g5S3_IhS-e1hjkh"),
+            ("cle-de-test-0123456789abcdef", "5966780", "nHsBkSjFe_vozUGhkLB1sR55Ocn-T1B2"),
+            ("clé accentuée €", "1.a", "lzrGX6TQjtXqW7qcNv5DBZxODoFDu1_2"),
+        ]
+        let ecarts = cas.filter { Poste.empreinte($0.0, $0.1) != $0.2 }.count
+        note("empreinte : " + (ecarts == 0 ? "identique au serveur dans les 3 cas" : "\(ecarts) ÉCART(S)"))
+    }
+
+    func espace() {
+        guard let p = app.epingle else { note("espace : pas d'onglet du cabinet"); terminer(); return }
+        let hote = URL(string: Poste.partage.espace)?.host
+        attendre(40, { self.charge(p) && p.vue.url?.host == hote }) { ok in
+            self.note("espace : charge=\(ok) adresse=\(self.adr(p)) titre=\(p.vue.title ?? "-") poste=\(Poste.partage.etat)")
+            self.note("verrou sans clé : " + ((p.vue.url?.path ?? "").hasPrefix("/poste") ? "l'espace refuse ce poste, comme attendu" : "pas de page /poste"))
+            self.note("fenetre : titre=\(p.window?.title ?? "-") barre-d-onglets=\(p.window?.tabGroup?.isTabBarVisible ?? false)")
+            self.capturer("1-espace") { self.ongletGoogle() }
+        }
+    }
+
+    func ongletGoogle() {
+        let avant = app.onglets.count
+        app.ouvrirAccueil(depuis: app.epingle)
+        guard let o = app.onglets.last, app.onglets.count > avant else { note("onglet google : pas de nouvel onglet"); lienEtranger(); return }
+        attendre(30, { self.charge(o) }) { ok in
+            self.note("onglet google : charge=\(ok) onglets=\(self.app.onglets.count) meme-fenetre=\(o.window?.tabbedWindows?.count ?? 0) adresse=\(self.adr(o)) titre=\(o.vue.title ?? "-")")
+            self.capturer("2-google") {
+                o.adresse.stringValue = "servica navigation essai"
+                o.aller(nil)
+                self.attendre(30, { self.charge(o) && o.vue.url?.path == "/search" }) { ok2 in
+                    self.note("recherche depuis la barre d'adresse : \(ok2) adresse=\(self.adr(o))")
+                    o.window?.close()
+                    self.attendre(3, { !self.app.onglets.contains { $0 === o } }) { _ in
+                        self.note("fermeture de l'onglet : onglets=\(self.app.onglets.count)")
+                        self.lienEtranger()
+                    }
+                }
+            }
+        }
+    }
+
+    func lienEtranger() {
+        guard let p = app.epingle else { terminer(); return }
+        let avant = app.onglets.count
+        p.vue.evaluateJavaScript("location.href = 'https://example.com/'; 1") { _, _ in }
+        attendre(20, { self.app.onglets.count > avant && (self.app.onglets.last.map { self.charge($0) } ?? false) }) { ok in
+            let n = ok ? self.app.onglets.last : nil
+            self.note("autre site depuis l'onglet du cabinet : nouvel-onglet=\(ok) adresse=\(self.adr(n)) cabinet-reste-sur=\(self.adr(p))")
+            n?.window?.close()
+            self.attendre(3, { self.app.onglets.count == avant }) { _ in self.fenetreDemandee() }
+        }
+    }
+
+    func fenetreDemandee() {
+        guard let p = app.epingle else { terminer(); return }
+        let avant = app.onglets.count
+        p.vue.evaluateJavaScript("window.open('https://example.org/'); 1") { _, _ in }
+        attendre(15, { self.app.onglets.count > avant }) { ok in
+            self.note("fenetre demandee par la page (window.open) : nouvel-onglet=\(ok)")
+            if ok { self.app.onglets.last?.window?.close() }
+            self.attendre(3, { self.app.onglets.count == avant }) { _ in self.garde() }
+        }
+    }
+
+    func garde() {
+        let o = app.nouvelOnglet(URL(string: "https://diare-avocat-connexion.example/"), parent: app.epingle)
+        attendre(10, { o.alerte != nil }) { ok in
+            self.note("garde : bande-visible=\(ok && !o.bande.isHidden) hote=\(o.alerte ?? "-")")
+            self.capturer("3-garde") {
+                o.window?.close()
+                self.attendre(3, { !self.app.onglets.contains { $0 === o } }) { _ in self.telechargement() }
+            }
+        }
+    }
+
+    func telechargement() {
+        guard let p = app.epingle else { terminer(); return }
+        let cible = dossier.appendingPathComponent("telechargements/Factures/FAC-2026-0001-essai.txt")
+        let js = "(function(){var b=new Blob(['essai'],{type:'text/plain'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='FAC-2026-0001-essai.txt';document.body.appendChild(a);a.click();return 1;})()"
+        p.vue.evaluateJavaScript(js) { _, _ in }
+        attendre(15, { FileManager.default.fileExists(atPath: cible.path) }) { ok in
+            self.note("telechargement : range-dans-Factures=\(ok)")
+            self.classementEnLigne()
+        }
+    }
+
+    func classementEnLigne() {
+        Classement.demander(app.temoins, adresse: Poste.partage.espace + "/api/admin/fichiers?type=document&id=essai") { r in
+            self.note("classement en ligne : " + (r == nil ? "pas de réponse, repli sur le nom (attendu sans session)" : "réponse \(r ?? [])"))
+            self.terminer()
+        }
+    }
+
+    func terminer() {
+        note("fin : onglets=\(app.onglets.count)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+    }
+}
+
+// ===========================================================================
 //  LE PROGRAMME
 // ===========================================================================
 final class Application: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
@@ -794,6 +983,7 @@ final class Application: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var epingle: Onglet? { onglets.first { $0.epingle } }
     let temoins = WKWebsiteDataStore.default().httpCookieStore
     var minuterie: Timer?
+    var verificateur: Verificateur?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .aqua)
@@ -817,7 +1007,10 @@ final class Application: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             Poste.partage.poserLaPreuve(self.temoins, declarer: true)
         }
         NSApp.activate(ignoringOtherApps: true)
-        if poste.cle.isEmpty { DispatchQueue.main.async { self.reglerPoste() } }
+        if let d = Verif.dossier {
+            verificateur = Verificateur(app: self, dossier: d)
+            verificateur?.demarrer()
+        } else if poste.cle.isEmpty { DispatchQueue.main.async { self.reglerPoste() } }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -864,7 +1057,7 @@ final class Application: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let reelle = blob ? String(source.dropFirst(5)) : source
         let duCabinet = !poste.espace.isEmpty && Poste.origine(reelle) == poste.espace
         let fm = FileManager.default
-        let telechargements = fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let telechargements = Verif.dossier?.appendingPathComponent("telechargements") ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         var nom = Classement.nomSur(suggere)
         if nom.isEmpty { nom = "document" }
         func poser(_ dossier: URL, remplacer: Bool) {
