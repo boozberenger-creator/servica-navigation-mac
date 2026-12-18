@@ -6,7 +6,14 @@ on:
   workflow_dispatch:
 jobs:
   mac:
-    runs-on: macos-15
+    # Trois sortes de machines à la fois : la première libre suffit (les Mac à puce Apple
+    # de GitHub sont souvent saturés). Chacune fabrique le logiciel pour les deux sortes de Mac.
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-15-intel, macos-14]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Fabriquer
@@ -24,12 +31,12 @@ jobs:
         run: ditto -c -k --keepParent "Diaré Avocat.app" "Diare-Avocat-Mac.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: Diare-Avocat-Mac
+          name: Diare-Avocat-Mac-${{ matrix.machine }}
           path: Diare-Avocat-Mac.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: essai
+          name: essai-${{ matrix.machine }}
           path: |
             capture.png
             lancement.txt
