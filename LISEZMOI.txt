@@ -10,6 +10,13 @@ contre les fausses adresses du cabinet.
 Il faut un Mac avec macOS 12 (Monterey) ou plus récent, et environ 20 minutes
 la première fois.
 
+Sans Mac sous la main : GitHub fabrique le logiciel sur ses propres Mac
+(fichier .github/workflows/fabriquer.yml) et le remet prêt à copier, dans
+« Diare-Avocat-Mac.zip ». Les étapes 1 et 2 ci-dessous sont alors inutiles.
+Fabriqué ailleurs, il demande une seule fois, au premier lancement, le
+passage par Réglages Système, Confidentialité et sécurité, « Ouvrir quand
+même ». Copié par une clé USB, il s'ouvre en général sans cette question.
+
 
 1. INSTALLER LES OUTILS D'APPLE (une seule fois)
 
