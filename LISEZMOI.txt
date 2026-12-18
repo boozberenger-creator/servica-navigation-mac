@@ -1,0 +1,64 @@
+LOGICIEL DU CABINET DIARÉ AVOCAT INC. POUR MAC
+À fabriquer une fois sur le Mac du cabinet
+
+Ce dossier contient le logiciel du cabinet pour Mac, sous forme de fichiers à
+assembler. Il fait la même chose que le logiciel Windows : l'espace du cabinet
+dans une fenêtre à onglets, où s'ouvrent aussi Google et les autres sites, le
+verrou de poste, le rangement des téléchargements par client, et l'alerte
+contre les fausses adresses du cabinet.
+
+Il faut un Mac avec macOS 12 (Monterey) ou plus récent, et environ 20 minutes
+la première fois.
+
+
+1. INSTALLER LES OUTILS D'APPLE (une seule fois)
+
+   Ouvrez l'application « Terminal » (dans Applications, puis Utilitaires).
+   Tapez la ligne suivante, puis la touche Entrée :
+
+       xcode-select --install
+
+   Une fenêtre d'Apple s'ouvre : cliquez « Installer ». C'est gratuit.
+   Le téléchargement prend de 5 à 15 minutes.
+
+
+2. FABRIQUER LE LOGICIEL
+
+   Dans le Terminal, tapez « cd », une espace, puis faites glisser ce dossier
+   dans la fenêtre du Terminal. Appuyez sur Entrée.
+   Tapez ensuite :
+
+       bash construire.sh
+
+   Au bout d'une minute environ, le Terminal affiche « Fabriqué ». Le fichier
+   « Diaré Avocat.app » est apparu dans ce dossier.
+
+
+3. L'INSTALLER
+
+   Glissez « Diaré Avocat.app » dans le dossier Applications, puis ouvrez-le.
+   Fabriqué sur ce Mac, il s'ouvre sans l'alerte « développeur non identifié ».
+   Pour le garder dans le Dock : clic droit sur son icône, Options, Garder
+   dans le Dock.
+
+
+4. AU PREMIER LANCEMENT
+
+   La fenêtre « Le poste de travail » s'ouvre. Collez la clé de poste remise
+   par SERVICA, puis cliquez « Enregistrer ». Il faut une clé créée pour ce
+   Mac : une clé déjà utilisée sur un autre ordinateur ou dans Brave ne
+   marchera pas.
+   Au premier téléchargement, macOS demande l'accès au dossier
+   Téléchargements : acceptez, le logiciel y range les documents par client.
+   La fenêtre « Le poste de travail » se rouvre par le menu Diaré Avocat, ou
+   avec Cmd+virgule.
+
+
+RACCOURCIS
+
+   Cmd+T nouvel onglet        Cmd+W fermer l'onglet       Cmd+L adresse
+   Cmd+R recharger            Cmd+[ et Cmd+] précédente, suivante
+   Cmd+Maj+H espace du cabinet                            Cmd+P imprimer
+   Ctrl+Tab onglet suivant
+
+Fermer l'onglet de l'espace du cabinet ferme le logiciel.

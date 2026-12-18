@@ -1,0 +1,5 @@
+*.app/
+*.zip
+capture.png
+lancement.txt
+.DS_Store

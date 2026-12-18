@@ -1,0 +1,36 @@
+# Fabrique le logiciel Diaré Avocat Inc. pour Mac sur une machine macOS de GitHub,
+# l'essaie (lancement + capture d'écran) et le dépose en téléchargement.
+name: Fabriquer l'application Mac
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fabriquer
+        run: bash construire.sh
+      - name: Vérifier les deux sortes de Mac
+        run: lipo -info "Diaré Avocat.app/Contents/MacOS/Diare-Avocat"
+      - name: Essai de lancement
+        run: |
+          "./Diaré Avocat.app/Contents/MacOS/Diare-Avocat" > lancement.txt 2>&1 &
+          pid=$!
+          sleep 20
+          screencapture -x capture.png || true
+          if kill -0 "$pid"; then echo "Le logiciel tourne."; kill "$pid"; else echo "Le logiciel s'est arrêté :"; cat lancement.txt; exit 1; fi
+      - name: Emballer
+        run: ditto -c -k --keepParent "Diaré Avocat.app" "Diare-Avocat-Mac.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Diare-Avocat-Mac
+          path: Diare-Avocat-Mac.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai
+          path: |
+            capture.png
+            lancement.txt
+          if-no-files-found: ignore
